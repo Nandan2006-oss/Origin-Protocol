@@ -9,9 +9,17 @@ print("Server is listening......")
 conn, addr = server.accept()
 print("Connected to : ", addr)
 
-message = conn.recv(1024).decode()
-print("Client says : ", message)
+while True:
+    message = conn.recv(1024).decode()
 
-reply = input("Server's message : ")
-conn.send(reply.encode())
+    if not message:
+        print("Client disconnected")
+        break
+
+    print("Client says : ", message)
+
+    reply = input("Server's message : ")
+    conn.send(reply.encode())
+
 conn.close()
+server.close()
