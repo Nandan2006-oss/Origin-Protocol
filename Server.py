@@ -7,11 +7,11 @@ server.listen()
 print("Server is listening......")
 
 conn, addr = server.accept()
-print("Connected to: ", addr)
+print("Connected to : ", addr)
 
 message = conn.recv(1024).decode()
-print("Client says: ", message)
+print("Client says : ", message)
 
-reply = input("Server's message: ")
+reply = input("Server's message : ")
 conn.send(reply.encode())
 conn.close()
