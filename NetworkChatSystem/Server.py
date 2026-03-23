@@ -10,15 +10,20 @@ clients = {}
 
 def broadcast(conn, message):
     
-    for client in clients:
-        try:
-            reply = f"{clients[conn]} says : {message}"
-            if client != conn:
-                client.send(reply.encode())
-        except:
-            if client in clients:
-                del clients[client]
-            client.close()
+    if conn != None:
+        for client in clients:
+            try:
+                reply = f"{clients[conn]} says : {message}"
+                if client != conn:
+                    client.send(reply.encode())
+            except:
+                if client in clients:
+                    del clients[client]
+                client.close()
+    else:
+        for client in clients:
+            client.send(message.encode())
+
 
 
 def handle_client(conn, addr):
@@ -34,7 +39,9 @@ def handle_client(conn, addr):
         except:
             break
 
-    print(f"[DISCONNECTED] {addr}")
+    username = clients[conn]
+    print(f"{username} has disconnected")
+    broadcast(None, f"{username} left the chat")
     if conn in clients:
         del clients[conn]
     conn.close()
@@ -43,6 +50,7 @@ while True:
     conn, addr = server.accept()
     username = conn.recv(1024).decode()
     clients[conn] = username
+    broadcast(None, f"{username} joined the chat")
 
     thread = threading.Thread(target=handle_client, args=(conn, addr))
     thread.start()
