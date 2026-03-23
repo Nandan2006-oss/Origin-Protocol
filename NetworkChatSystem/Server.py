@@ -6,17 +6,18 @@ server.bind(("127.0.0.1", 5555))
 server.listen()
 
 print("Server is listening......")
-clients = []
+clients = {}
 
-def broadcast(sender, message):
-    reply = f"{sender} says : {message}"
+def broadcast(conn, message):
     
-    for client in clients[:]:
+    for client in clients:
         try:
-            client.send(reply.encode())
+            reply = f"{clients[conn]} says : {message}"
+            if client != conn:
+                client.send(reply.encode())
         except:
             if client in clients:
-                clients.remove(client)
+                del clients[client]
             client.close()
 
 
@@ -28,19 +29,20 @@ def handle_client(conn, addr):
             message = conn.recv(1024).decode()
             if not message:
                 break
-            print(f"[{addr}] says: {message}")
-            broadcast(addr, message)
+            print(f"[{clients[conn]}] says: {message}")
+            broadcast(conn, message)
         except:
             break
 
     print(f"[DISCONNECTED] {addr}")
     if conn in clients:
-        clients.remove(conn)
+        del clients[conn]
     conn.close()
 
 while True:
     conn, addr = server.accept()
-    clients.append(conn)
+    username = conn.recv(1024).decode()
+    clients[conn] = username
 
     thread = threading.Thread(target=handle_client, args=(conn, addr))
     thread.start()
