@@ -35,7 +35,24 @@ def handle_client(conn, addr):
             if not message:
                 break
             print(f"[{clients[conn]}] says: {message}")
-            broadcast(conn, message)
+
+            parts = message.split(" ", 2)
+            if message.startswith("/msg"):
+                if len(parts) < 3:
+                    conn.send("Invalid format. Use: /msg username message".encode())
+                    continue
+                private_msg = f"[PRIVATE] {clients[conn]}: {parts[2]}"
+                found = False
+
+                for client, user in clients.items():
+                    if user == parts[1]:
+                        found = True
+                        client.send(private_msg.encode())
+
+                if not found:
+                    conn.send("User not found".encode())
+            else:
+                broadcast(conn, message)
         except:
             break
 
