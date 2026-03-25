@@ -6,70 +6,126 @@ server.bind(("127.0.0.1", 5555))
 server.listen()
 
 print("Server is listening......")
+
 clients = {}
 
-def broadcast(conn, message):
-    
-    if conn != None:
-        for client in clients:
-            try:
-                reply = f"{clients[conn]} says : {message}"
-                if client != conn:
-                    client.send(reply.encode())
-            except:
-                if client in clients:
-                    del clients[client]
-                client.close()
-    else:
-        for client in clients:
-            client.send(message.encode())
 
+# 🔹 receive full line safely
+def recv_line(conn):
+    data = b""
+    while not data.endswith(b"\n"):
+        chunk = conn.recv(1)
+        if not chunk:
+            break
+        data += chunk
+    return data.decode().strip()
+
+
+def broadcast(sender_conn, message):
+    for client in list(clients):
+        try:
+            if sender_conn:
+                reply = f"{clients[sender_conn]}: {message}\n"
+                if client != sender_conn:
+                    client.send(reply.encode())
+            else:
+                client.send((message + "\n").encode())
+        except:
+            client.close()
+            del clients[client]
 
 
 def handle_client(conn, addr):
-    print(f"[NEW CONNECTION] {addr} connected")
+    print(f"[NEW CONNECTION] {addr}")
 
     while True:
         try:
-            message = conn.recv(1024).decode()
+            message = recv_line(conn)
+
             if not message:
                 break
-            print(f"[{clients[conn]}] says: {message}")
+
+            print(f"[{clients.get(conn, 'Unknown')}] {message}")
 
             parts = message.split(" ", 2)
+
+            # 🔹 PRIVATE MESSAGE
             if message.startswith("/msg"):
                 if len(parts) < 3:
-                    conn.send("Invalid format. Use: /msg username message".encode())
+                    conn.send("Usage: /msg username message\n".encode())
                     continue
-                private_msg = f"[PRIVATE] {clients[conn]}: {parts[2]}"
+
+                target = parts[1]
+                msg = parts[2]
+
+                found = False
+                for client, user in clients.items():
+                    if user == target:
+                        client.send(f"[PRIVATE] {clients[conn]}: {msg}\n".encode())
+                        found = True
+
+                if not found:
+                    conn.send("User not found\n".encode())
+
+            # 🔹 FILE TRANSFER
+            elif message.startswith("/send"):
+                parts = message.split(" ", 3)
+
+                if len(parts) < 4:
+                    conn.send("Usage: /send username filename size\n".encode())
+                    continue
+
+                target_user = parts[1]
+                filename = parts[2]
+                filesize = int(parts[3])
+
                 found = False
 
                 for client, user in clients.items():
-                    if user == parts[1]:
+                    if user == target_user:
                         found = True
-                        client.send(private_msg.encode())
+
+                        # notify receiver
+                        client.send(f"/receive {filename} {filesize}\n".encode())
+
+                        # forward file
+                        remaining = filesize
+                        while remaining > 0:
+                            chunk = conn.recv(min(1024, remaining))
+                            if not chunk:
+                                break
+                            client.send(chunk)
+                            remaining -= len(chunk)
 
                 if not found:
-                    conn.send("User not found".encode())
+                    conn.send("User not found\n".encode())
+
+            # 🔹 NORMAL MESSAGE
             else:
                 broadcast(conn, message)
+
         except:
             break
 
-    username = clients[conn]
-    print(f"{username} has disconnected")
+    username = clients.get(conn, "Unknown")
+    print(f"{username} disconnected")
+
+    del clients[conn]
     broadcast(None, f"{username} left the chat")
-    if conn in clients:
-        del clients[conn]
+
     conn.close()
 
+
+# 🔹 MAIN LOOP
 while True:
     conn, addr = server.accept()
-    username = conn.recv(1024).decode()
+
+    username = recv_line(conn)
     clients[conn] = username
+
     broadcast(None, f"{username} joined the chat")
 
-    thread = threading.Thread(target=handle_client, args=(conn, addr))
+    thread = threading.Thread(target=handle_client, args=(conn, addr), daemon=True)
     thread.start()
 
     print(f"[ACTIVE CONNECTIONS] {threading.active_count() - 1}")
